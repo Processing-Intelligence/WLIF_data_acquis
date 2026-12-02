@@ -1,0 +1,8 @@
+{
+  "version": "20261123d",
+  "note": "服务器预置数模：首次打开自动下载并入库；pose 为默认位姿（mm/度），老库按版本一次性迁移，用户手动调整后不再覆盖，可用 ?nopreset=1 跳过",
+  "models": [
+    { "kind": "tool", "url": "models/tool-a4.stl", "fileName": "末端工具A4.stl" },
+    { "kind": "workpiece", "url": "models/workpiece.step", "fileName": "无补贴数模4.STEP", "pose": { "x": 0, "y": -1800, "z": 0, "rx": 0, "ry": 0, "rz": 0 } }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "description": "2D/2.5D 页面数据源路径配置文件。修改 data_folder 后刷新浏览器即可生效，无需重新构建前端。",
+  "pages": {
+    "vision2d": {
+      "title": "2D视觉",
+      "enabled": true,
+      "data_folder": "",
+      "file_pattern": "",
+      "remark": "海康工业相机取流/抓拍图片目录，路径待现场提供后填写到 data_folder"
+    },
+    "profile25d": {
+      "title": "2.5D激光轮廓",
+      "enabled": true,
+      "data_folder": "",
+      "file_pattern": "*_data_x.csv 与 *_data_z.csv 同时间戳前缀配对",
+      "remark": "SR 激光轮廓 CSV 目录，路径待指定；CenterControl 默认产出目录形如 depend/<工艺类型>/（如 depend/11、depend/17）"
+    }
+  }
+}

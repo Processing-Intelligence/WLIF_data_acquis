@@ -1,0 +1,34 @@
+# ===== Python 后端 =====
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# 环境密钥与本机配置（保留 .env.example 作为模板）
+.env
+
+# 运行日志与采集数据（SQLite、历史采集文件、uvicorn 日志）
+*.log
+backend/logs/
+backend/data/
+deploy/pids/
+
+# ===== Node / 前端 =====
+node_modules/
+# dist 为构建产物，由 src + public 经 npm run build 生成，部署脚本负责产出
+frontend/dist/
+# 源码运行副本的整目录备份
+frontend/src.bak_*/
+
+# ===== 各类备份文件（robot.html、index.html、assets 等历史备份）=====
+*.bak
+*.bak_*
+*.backup
+
+# ===== 系统/编辑器残留 =====
+.DS_Store
+.vscode/
+.idea/
+*Zone.Identifier*

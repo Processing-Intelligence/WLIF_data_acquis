@@ -1,0 +1,109 @@
+/* 全局样式 */
+:root {
+  --primary-color: #1e3a5f;
+  --primary-light: #2c5282;
+  --accent-color: #4fc3f7;
+  --bg-dark: #0f1923;
+  --bg-card: #1a2736;
+  --text-primary: #e8eef4;
+  --text-secondary: #8fa3b8;
+  --border-color: #2a3a4d;
+  --success: #4caf50;
+  --warning: #ff9800;
+  --danger: #f44336;
+}
+
+body {
+  background: var(--bg-dark);
+  color: var(--text-primary);
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary-light);
+}
+
+/* 卡片通用样式 */
+.card-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+/* Element Plus 暗色适配 */
+.el-card {
+  background: var(--bg-card) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+.el-card__header {
+  border-bottom-color: var(--border-color) !important;
+}
+.el-table {
+  background: transparent !important;
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: rgba(30, 58, 95, 0.5);
+  --el-table-border-color: var(--border-color);
+  --el-table-text-color: var(--text-primary);
+  --el-table-header-text-color: var(--accent-color);
+}
+.el-table tr {
+  background: transparent !important;
+}
+.el-table td, .el-table th.is-leaf {
+  border-color: var(--border-color) !important;
+}
+.el-input__wrapper, .el-select__wrapper, .el-textarea__inner {
+  background: rgba(15, 25, 35, 0.6) !important;
+  box-shadow: 0 0 0 1px var(--border-color) inset !important;
+}
+.el-input__inner, .el-textarea__inner {
+  color: var(--text-primary) !important;
+}
+/* el-input-number 深色主题强制覆盖 */
+.el-input-number .el-input__wrapper {
+  background: rgba(15, 25, 35, 0.8) !important;
+  box-shadow: 0 0 0 1px var(--border-color) inset !important;
+}
+.el-input-number .el-input__inner {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+.el-input-number .el-input__inner::placeholder {
+  color: var(--text-secondary) !important;
+}
+.el-input-number.is-focus .el-input__wrapper {
+  box-shadow: 0 0 0 1px var(--accent-color) inset !important;
+}
+.el-input-number .el-input-number__decrease,
+.el-input-number .el-input-number__increase {
+  background: rgba(30, 58, 95, 0.6) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-color) !important;
+}
+.el-dialog {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-color);
+}
+.el-dialog__title, .el-form-item__label {
+  color: var(--text-primary) !important;
+}
+.el-pagination {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-text-color: var(--text-secondary);
+  --el-pagination-button-bg-color: transparent;
+  --el-pagination-hover-color: var(--accent-color);
+}

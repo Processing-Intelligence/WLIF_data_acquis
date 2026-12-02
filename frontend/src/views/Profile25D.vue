@@ -14,33 +14,42 @@
       </div>
     </div>
 
-    <!-- 双轮廓回放区 -->
+    <!-- 测量结果指标卡 -->
+    <div class="metric-bar">
+      <div class="metric-card">
+        <div class="metric-label">对齐采样点</div>
+        <div class="metric-value">{{ metrics.count || '-' }}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">最大绝对偏差</div>
+        <div class="metric-value warn">{{ fmt(metrics.maxAbs) }}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">平均绝对偏差</div>
+        <div class="metric-value">{{ fmt(metrics.meanAbs) }}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">均方根偏差 RMSE</div>
+        <div class="metric-value">{{ fmt(metrics.rmse) }}</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">偏差范围（min ~ max）</div>
+        <div class="metric-value range">{{ metrics.count ? fmt(metrics.minD) + ' ~ ' + fmt(metrics.maxD) : '-' }}</div>
+      </div>
+      <div class="metric-hint">偏差 = 加工后检测值 − 加工前扫描值，按采样序号逐点对齐（轮廓单位）</div>
+    </div>
+
+    <!-- 叠加对比回放区 -->
     <div class="viewer-body">
       <el-button class="nav-arrow nav-arrow-left" circle :disabled="atHead" @click="prev">
         <el-icon><ArrowLeft /></el-icon>
       </el-button>
 
       <div class="profile-panel">
-        <div class="panel-title">检测前（原始轮廓 RawEC）</div>
-        <div class="panel-canvas">
-          <div ref="beforeChartRef" class="chart-box"></div>
-          <div v-if="!currentRecord" class="panel-empty">
-            <el-icon class="empty-icon"><TrendCharts /></el-icon>
-            <span class="empty-text">暂无检测记录</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel-divider"></div>
-
-      <div class="profile-panel">
-        <div class="panel-title">检测后（修正轮廓 DealEC）</div>
-        <div class="panel-canvas">
-          <div ref="afterChartRef" class="chart-box"></div>
-          <div v-if="!currentRecord" class="panel-empty">
-            <el-icon class="empty-icon"><TrendCharts /></el-icon>
-            <span class="empty-text">暂无检测记录</span>
-          </div>
+        <div ref="chartRef" class="chart-box"></div>
+        <div v-if="!currentRecord" class="panel-empty">
+          <el-icon class="empty-icon"><TrendCharts /></el-icon>
+          <span class="empty-text">暂无检测记录</span>
         </div>
       </div>
 
@@ -52,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, watch, onMounted, onUnmounted, nextTick, reactive } from 'vue'
 import * as echarts from 'echarts'
 import { ArrowLeft, ArrowRight, TrendCharts } from '@element-plus/icons-vue'
 import { useRecordBrowser } from '@/composables/useRecordBrowser'
@@ -65,11 +74,15 @@ const {
   atHead, atTail, prev, next, jumpLatest
 } = useRecordBrowser('profile25d')
 
-const beforeChartRef = ref(null)
-const afterChartRef = ref(null)
-let beforeChart = null
-let afterChart = null
+const chartRef = ref(null)
+let chart = null
 let loadToken = 0
+
+const metrics = reactive({ count: 0, maxAbs: 0, meanAbs: 0, rmse: 0, minD: 0, maxD: 0 })
+
+function fmt(v) {
+  return v == null || Number.isNaN(v) ? '-' : Number(v).toFixed(3)
+}
 
 function formatTime(id) {
   // SrlinkDataEC_ 前缀去掉，时间戳内冒号保留
@@ -86,11 +99,42 @@ function parseSeries(text) {
   return out
 }
 
-function baseOption(title) {
+// 加工前后按采样序号逐点对齐，计算偏差与测量指标
+function calcMetrics(before, after) {
+  const n = Math.min(before.length, after.length)
+  let sumAbs = 0
+  let sumSq = 0
+  let maxAbs = 0
+  let minD = Infinity
+  let maxD = -Infinity
+  for (let i = 0; i < n; i++) {
+    const d = after[i] - before[i]
+    const ad = Math.abs(d)
+    sumAbs += ad
+    sumSq += d * d
+    if (ad > maxAbs) maxAbs = ad
+    if (d < minD) minD = d
+    if (d > maxD) maxD = d
+  }
+  return {
+    count: n,
+    maxAbs,
+    meanAbs: n ? sumAbs / n : 0,
+    rmse: n ? Math.sqrt(sumSq / n) : 0,
+    minD: n ? minD : 0,
+    maxD: n ? maxD : 0
+  }
+}
+
+function buildOption() {
   return {
     animation: false,
     backgroundColor: 'transparent',
-    grid: { left: 64, right: 28, top: 36, bottom: 56 },
+    legend: {
+      top: 8,
+      textStyle: { color: '#cbd5e1' },
+      data: ['加工前扫描 RawEC', '加工后检测 DealEC', '逐点偏差']
+    },
     tooltip: {
       trigger: 'axis',
       backgroundColor: 'rgba(15,23,42,0.92)',
@@ -98,58 +142,127 @@ function baseOption(title) {
       textStyle: { color: '#e2e8f0' },
       valueFormatter: (v) => (v == null ? '-' : Number(v).toFixed(3))
     },
-    xAxis: {
-      type: 'category',
-      name: '采样点',
-      nameTextStyle: { color: '#94a3b8' },
-      axisLine: { lineStyle: { color: '#334155' } },
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { show: false },
-      data: []
-    },
-    yAxis: {
-      type: 'value',
-      scale: true,
-      name: '轮廓值',
-      nameTextStyle: { color: '#94a3b8' },
-      axisLine: { lineStyle: { color: '#334155' } },
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#1e293b' } }
-    },
-    dataZoom: [
-      { type: 'inside', throttle: 40 },
-      { type: 'slider', height: 18, bottom: 16, borderColor: '#334155',
-        textStyle: { color: '#94a3b8' }, background: 'rgba(15,23,42,0.4)' }
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    grid: [
+      { left: 64, right: 28, top: 44, height: '52%' },
+      { left: 64, right: 28, top: '72%', height: '16%' }
     ],
-    series: [{
-      name: title,
-      type: 'line',
-      showSymbol: false,
-      sampling: 'lttb',
-      large: true,
-      lineStyle: { width: 1.2 },
-      data: []
-    }]
+    xAxis: [
+      {
+        type: 'category',
+        name: '采样点',
+        nameTextStyle: { color: '#94a3b8' },
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: { color: '#94a3b8' },
+        splitLine: { show: false },
+        data: [],
+        gridIndex: 0
+      },
+      {
+        type: 'category',
+        name: '采样点',
+        nameTextStyle: { color: '#94a3b8' },
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: { color: '#94a3b8' },
+        splitLine: { show: false },
+        data: [],
+        gridIndex: 1
+      }
+    ],
+    yAxis: [
+      {
+        type: 'value',
+        scale: true,
+        name: '轮廓值',
+        nameTextStyle: { color: '#94a3b8' },
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: { color: '#94a3b8' },
+        splitLine: { lineStyle: { color: '#1e293b' } },
+        gridIndex: 0
+      },
+      {
+        type: 'value',
+        scale: true,
+        name: '偏差',
+        nameTextStyle: { color: '#94a3b8' },
+        axisLine: { lineStyle: { color: '#334155' } },
+        axisLabel: { color: '#94a3b8' },
+        splitLine: { lineStyle: { color: '#1e293b' } },
+        gridIndex: 1
+      }
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], throttle: 40 },
+      {
+        type: 'slider', xAxisIndex: [0, 1], height: 18, bottom: 14,
+        borderColor: '#334155', textStyle: { color: '#94a3b8' },
+        background: 'rgba(15,23,42,0.4)'
+      }
+    ],
+    series: [
+      {
+        name: '加工前扫描 RawEC',
+        type: 'line',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        showSymbol: false,
+        sampling: 'lttb',
+        large: true,
+        lineStyle: { width: 1.4, color: '#38bdf8' },
+        itemStyle: { color: '#38bdf8' },
+        data: []
+      },
+      {
+        name: '加工后检测 DealEC',
+        type: 'line',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        showSymbol: false,
+        sampling: 'lttb',
+        large: true,
+        lineStyle: { width: 1.4, color: '#34d399' },
+        itemStyle: { color: '#34d399' },
+        data: []
+      },
+      {
+        name: '逐点偏差',
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        showSymbol: false,
+        sampling: 'lttb',
+        large: true,
+        lineStyle: { width: 1.1, color: '#f59e0b' },
+        itemStyle: { color: '#f59e0b' },
+        markLine: {
+          symbol: 'none',
+          silent: true,
+          lineStyle: { color: '#f87171', type: 'dashed', width: 1 },
+          label: { color: '#f87171', formatter: '零偏差' },
+          data: [{ yAxis: 0 }]
+        },
+        data: []
+      }
+    ]
   }
 }
 
-function setSeries(chart, color, values) {
+function renderEmpty() {
+  Object.assign(metrics, { count: 0, maxAbs: 0, meanAbs: 0, rmse: 0, minD: 0, maxD: 0 })
   if (!chart) return
   chart.setOption({
-    xAxis: { data: values.map((_, i) => i) },
-    series: [{ name: '轮廓值', itemStyle: { color }, lineStyle: { width: 1.2, color }, data: values }]
+    xAxis: [{ data: [] }, { data: [] }],
+    series: [{ data: [] }, { data: [] }, { data: [] }]
   })
 }
 
 async function loadRecord(record) {
   const token = ++loadToken
   if (!record) {
-    setSeries(beforeChart, '#38bdf8', [])
-    setSeries(afterChart, '#34d399', [])
+    renderEmpty()
     return
   }
-  beforeChart && beforeChart.showLoading('dark', { text: '加载轮廓…', maskColor: 'rgba(11,18,32,0.7)' })
-  afterChart && afterChart.showLoading('dark', { text: '加载轮廓…', maskColor: 'rgba(11,18,32,0.7)' })
+  chart && chart.showLoading('dark', { text: '加载轮廓…', maskColor: 'rgba(11,18,32,0.7)' })
   try {
     const tasks = [
       record.before_rel ? fetch(recordFileUrl('profile25d', record.before_rel)).then((r) => r.ok ? r.text() : '') : '',
@@ -157,27 +270,35 @@ async function loadRecord(record) {
     ]
     const [rawText, dealText] = await Promise.all(tasks)
     if (token !== loadToken) return // 切换记录产生了新请求，旧结果丢弃
-    setSeries(beforeChart, '#38bdf8', parseSeries(rawText))
-    setSeries(afterChart, '#34d399', parseSeries(dealText))
+    const before = parseSeries(rawText)
+    const after = parseSeries(dealText)
+    const m = calcMetrics(before, after)
+    Object.assign(metrics, m)
+    const n = m.count
+    const idx = Array.from({ length: n }, (_, i) => i)
+    const diff = new Array(n)
+    for (let i = 0; i < n; i++) diff[i] = after[i] - before[i]
+    chart.setOption({
+      xAxis: [{ data: idx }, { data: idx }],
+      series: [
+        { data: before.slice(0, n) },
+        { data: after.slice(0, n) },
+        { data: diff }
+      ]
+    })
   } finally {
-    if (token === loadToken) {
-      beforeChart && beforeChart.hideLoading()
-      afterChart && afterChart.hideLoading()
-    }
+    if (token === loadToken) chart && chart.hideLoading()
   }
 }
 
 function handleResize() {
-  beforeChart && beforeChart.resize()
-  afterChart && afterChart.resize()
+  chart && chart.resize()
 }
 
 onMounted(async () => {
   await nextTick()
-  beforeChart = echarts.init(beforeChartRef.value, 'dark')
-  afterChart = echarts.init(afterChartRef.value, 'dark')
-  beforeChart.setOption(baseOption('原始轮廓'))
-  afterChart.setOption(baseOption('修正轮廓'))
+  chart = echarts.init(chartRef.value, 'dark')
+  chart.setOption(buildOption())
   window.addEventListener('resize', handleResize)
   // 首屏记录可能在图表初始化前已就绪，主动加载一次兜底
   if (currentRecord.value) loadRecord(currentRecord.value)
@@ -185,8 +306,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
-  beforeChart && beforeChart.dispose()
-  afterChart && afterChart.dispose()
+  chart && chart.dispose()
 })
 
 watch(currentRecord, (record) => { loadRecord(record) }, { immediate: false })
@@ -208,6 +328,7 @@ watch(currentRecord, (record) => { loadRecord(record) }, { immediate: false })
   padding: 12px 20px;
   background: #111c2e;
   border-bottom: 1px solid #1e293b;
+  flex-shrink: 0;
 }
 .header-left {
   display: flex;
@@ -244,6 +365,48 @@ watch(currentRecord, (record) => { loadRecord(record) }, { immediate: false })
   color: #e2e8f0;
   font-weight: 600;
 }
+.metric-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #0b1220;
+  border-bottom: 1px solid #1e293b;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+.metric-card {
+  min-width: 132px;
+  padding: 8px 14px;
+  background: #111c2e;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+}
+.metric-label {
+  font-size: 12px;
+  color: #7c8da3;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+.metric-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.metric-value.warn {
+  color: #fbbf24;
+}
+.metric-value.range {
+  font-size: 15px;
+}
+.metric-hint {
+  font-size: 12px;
+  color: #5b6b82;
+  margin-left: 8px;
+  white-space: nowrap;
+}
 .viewer-body {
   position: relative;
   flex: 1;
@@ -253,35 +416,13 @@ watch(currentRecord, (record) => { loadRecord(record) }, { immediate: false })
 }
 .profile-panel {
   flex: 1;
-  display: flex;
-  flex-direction: column;
+  position: relative;
   min-width: 0;
   background: #0b1220;
-}
-.panel-title {
-  height: 40px;
-  line-height: 40px;
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  color: #cbd5e1;
-  background: #16233b;
-  border-bottom: 1px solid #1e293b;
-}
-.panel-canvas {
-  position: relative;
-  flex: 1;
-  min-height: 0;
 }
 .chart-box {
   position: absolute;
   inset: 0;
-}
-.panel-divider {
-  width: 2px;
-  background: #1e293b;
-  flex: none;
 }
 .panel-empty {
   position: absolute;

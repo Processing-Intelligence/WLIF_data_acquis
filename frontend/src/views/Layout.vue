@@ -97,8 +97,8 @@ const pwdForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
 
 const menuItems = computed(() => {
   const all = [
-    { path: '/dashboard', title: '数据监控', icon: 'Odometer' },
     { path: '/robot-viewer', title: '生产监控', icon: 'Box' },
+    { path: '/dashboard', title: '数据监控', icon: 'Odometer' },
     { path: '/vision-2d', title: '2D视觉', icon: 'Camera' },
     { path: '/profile-25d', title: '2.5D轮廓', icon: 'TrendCharts' },
     { path: '/pointcloud-data', title: '点云数据', icon: 'MapLocation' },

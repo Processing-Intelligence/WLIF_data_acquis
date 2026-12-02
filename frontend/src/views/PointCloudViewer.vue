@@ -40,7 +40,7 @@ defineOptions({ name: 'PointCloudViewer' })
 
 // 点云数据页：仅展示采集 CSV 点云/激光点，不加载机械臂、工具、工件等虚拟场景对象
 // 复用自包含静态页 public/robot.html，经 ?mode=pointcloud 进入点云模式
-const ROBOT_VERSION = '20261202a'
+const ROBOT_VERSION = '20261202b'
 const cloudSrc = `/robot.html?mode=pointcloud&v=${ROBOT_VERSION}`
 
 const {
@@ -75,19 +75,18 @@ function flashHint(text, isError = false) {
   hintTimer = setTimeout(() => { loadHint.value = '' }, 3000)
 }
 
-// 向 robot.html 下发当前记录的 x/z CSV 地址；iframe 初始化有时序，带重试直到回执
+// 向 robot.html 下发当前 TCP 轨迹会话 CSV 地址；iframe 初始化有时序，带重试直到回执
 function pushCurrentRecord() {
   clearRetry()
   const record = currentRecord.value
   if (!frameReady.value || !record) return
-  if (!record.before_rel || !record.after_rel) {
-    flashHint('该记录缺少轮廓文件', true)
+  if (!record.extra_rel) {
+    flashHint('该记录缺少 TCP 轨迹文件', true)
     return
   }
   const payload = {
-    type: 'zhuizhi-load-cloud',
-    xUrl: recordFileUrl('pointcloud', record.before_rel),
-    zUrl: recordFileUrl('pointcloud', record.after_rel),
+    type: 'zhuizhi-load-tcp',
+    tcpUrl: recordFileUrl('pointcloud', record.extra_rel),
     label: record.id
   }
   currentLabel = record.id
@@ -102,11 +101,11 @@ function pushCurrentRecord() {
 
 function onFrameMessage(event) {
   const msg = event.data
-  if (!msg || msg.type !== 'zhuizhi-cloud-loaded') return
+  if (!msg || msg.type !== 'zhuizhi-tcp-loaded') return
   if (msg.label !== currentLabel) return
   clearRetry()
   if (msg.ok) {
-    flashHint('点云已加载：' + msg.label)
+    flashHint('TCP 轨迹已加载：' + msg.label + '（' + (msg.count || 0) + ' 点）')
   } else {
     flashHint('点云加载失败：' + (msg.error || '未知错误'), true)
   }

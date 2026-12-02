@@ -36,9 +36,8 @@ _lock = threading.RLock()
 # 事件权威记录：category -> record_id -> record dict
 _event_records = {cat: {} for cat in CATEGORY_DIRS}
 
-_PC_X_RE = re.compile(r"^(?P<rid>.+)_data_x\.csv$", re.IGNORECASE)
-_PC_Z_RE = re.compile(r"^(?P<rid>.+)_data_z\.csv$", re.IGNORECASE)
-_PC_ALL_RE = re.compile(r"^(?P<rid>.+)_data\.csv$", re.IGNORECASE)
+# 机器人 TCP 轨迹会话文件：grinding_<session>.csv / cutting_<session>.csv
+_PC_TCP_RE = re.compile(r"^(grinding|cutting)_.+\.csv$", re.IGNORECASE)
 _PF_RAW_RE = re.compile(r"^SrlinkDataRawEC_(?P<rid>.+)\.csv$", re.IGNORECASE)
 _PF_DEAL_RE = re.compile(r"^SrlinkDataDealEC_(?P<rid>.+)\.csv$", re.IGNORECASE)
 _PF_JSON_RE = re.compile(r"^SrlinkDataEC_(?P<rid>.+)\.json$", re.IGNORECASE)
@@ -142,34 +141,36 @@ def _scan_profile25d() -> dict:
     return out
 
 
+def _read_program_num(path: str) -> int:
+    """从采集会话 CSV 的 '# program_num=' 注释头读取程序号，失败返回 0。"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            for _ in range(8):
+                line = f.readline()
+                if not line:
+                    break
+                m = re.match(r"#\s*program_num=(\d+)", line.strip())
+                if m:
+                    return int(m.group(1))
+    except OSError:
+        pass
+    return 0
+
+
 def _scan_pointcloud() -> dict:
+    """扫描机器人 TCP 轨迹会话文件（CollectionManager 落盘于 depend/data/）。"""
     root = CATEGORY_DIRS["pointcloud"]
-    xs, zs, alls = {}, {}, {}
-    if os.path.isdir(root):
-        for dirpath, _dirs, files in os.walk(root):
-            for name in files:
-                full = os.path.join(dirpath, name)
-                mx, mz, ma = _PC_X_RE.match(name), _PC_Z_RE.match(name), _PC_ALL_RE.match(name)
-                if mx:
-                    xs[os.path.relpath(full, root)] = (mx.group("rid"), full)
-                elif mz:
-                    zs[os.path.relpath(full, root)] = (mz.group("rid"), full)
-                elif ma:
-                    alls[os.path.relpath(full, root)] = (ma.group("rid"), full)
+    tcp_dir = os.path.join(root, "data")
     out = {}
-    for x_rel, (rid, x_full) in xs.items():
-        z_rel = x_rel.replace("_data_x.csv", "_data_z.csv")
-        a_rel = x_rel.replace("_data_x.csv", "_data.csv")
-        z_full = zs.get(z_rel, ("", ""))[1]
-        a_full = alls.get(a_rel, ("", ""))[1]
-        # 程序号取相对路径首段（depend/<程序号>/...）
-        program_num = 0
-        head = x_rel.split(os.sep, 1)[0]
-        if head.isdigit():
-            program_num = int(head)
-        # 点云记录 id 带上程序号前缀，避免不同程序号同秒碰撞
-        qualified = "%s/%s" % (head, rid) if os.sep in x_rel else rid
-        out[qualified] = _make_record(qualified, "pointcloud", x_full, z_full, a_full, program_num)
+    if not os.path.isdir(tcp_dir):
+        return out
+    for name in os.listdir(tcp_dir):
+        full = os.path.join(tcp_dir, name)
+        if not (os.path.isfile(full) and _PC_TCP_RE.match(name)):
+            continue
+        rid = os.path.splitext(name)[0]
+        # 轨迹 CSV 单文件置于 extra 槽位，pos_x/pos_y/pos_z 由点云查看器解析重建
+        out[rid] = _make_record(rid, "pointcloud", "", "", full, _read_program_num(full))
     return out
 
 
@@ -205,11 +206,11 @@ async def handle_record_event(ev: RecordEventIn) -> dict:
             logger.warning("record event path out of whitelist: %s", p)
             raise HTTPException(status_code=400, detail="文件路径越界，已拒绝")
 
-    # 点云扫描基线 id 规则为 "<程序号>/<时间戳>"；C++ 事件仅上报时间戳，此处补齐前缀，
-    # 使事件记录与同文件扫描记录按同一 id 合并，避免重复
     record_id = ev.record_id
-    if category == "pointcloud" and "/" not in record_id and ev.program_num:
-        record_id = "%s/%s" % (ev.program_num, record_id)
+    if category == "pointcloud" and not (
+            record_id.startswith("grinding_") or record_id.startswith("cutting_")):
+        # 点云类别仅接收机器人 TCP 轨迹会话事件，拒绝线激光等其他来源混入
+        raise HTTPException(status_code=400, detail="点云记录 id 必须为 grinding_/cutting_ 会话")
 
     rec = _make_record(record_id, category, before, after, extra,
                        ev.program_num, origin="event")

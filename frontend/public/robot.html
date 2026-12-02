@@ -2910,43 +2910,57 @@ window.loadDemo = async function() {
   }
 };
 
-// ===== 追知记录回放：接收外层 Vue 页面 postMessage，按 x/z CSV URL 自动加载激光轮廓 =====
+// ===== 追知记录回放：接收外层 Vue 页面 postMessage，加载机器人 TCP 轨迹会话 CSV =====
+// CollectionManager 宽表（13 列，'#' 注释头），取 pos_x/pos_y/pos_z 重建 TCP 轨迹点云
 // 仅 pointcloud 点云模式响应；scene 生产监控模式忽略，不影响虚拟仿真流程
+function parseTcpTrackCsv(text) {
+  const pts = [];
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (!line || line.charAt(0) === '#') continue;
+    const cols = line.split(',');
+    if (cols.length < 11) continue;
+    const x = parseFloat(cols[8]);
+    const y = parseFloat(cols[9]);
+    const z = parseFloat(cols[10]);
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      pts.push(x, y, z);
+    }
+  }
+  return pts;
+}
+
 window.addEventListener('message', async function(ev){
   const msg = ev.data;
-  if (!msg || msg.type !== 'zhuizhi-load-cloud') return;
+  if (!msg || msg.type !== 'zhuizhi-load-tcp') return;
   if (!IS_POINT_CLOUD) return;
   const reply = (payload) => { try { parent.postMessage(payload, ev.origin || '*'); } catch(_) {} };
   try {
-    if (!msg.xUrl || !msg.zUrl) throw new Error('缺少轮廓文件地址');
-    showLoading('正在加载激光轮廓...');
-    const [xText, zText] = await Promise.all([
-      fetch(msg.xUrl).then(r => { if (!r.ok) throw new Error('X 文件 HTTP ' + r.status); return r.text(); }),
-      fetch(msg.zUrl).then(r => { if (!r.ok) throw new Error('Z 文件 HTTP ' + r.status); return r.text(); })
-    ]);
-    const xArr = parseNumberArray(xText);
-    const zArr = parseNumberArray(zText);
-    const n = Math.min(xArr.length, zArr.length);
-    if (n < 3) throw new Error('有效采样点不足');
-    // 记录回放只渲染线激光轮廓，清空机器人点云槽位
-    rawPoints = [];
-    pointCount = 0;
-    laserRawPoints = buildLaserPoints(xArr.slice(0, n), zArr.slice(0, n), getTransformMatrix());
-    laserPointCount = n;
+    if (!msg.tcpUrl) throw new Error('缺少 TCP 轨迹文件地址');
+    showLoading('正在加载 TCP 轨迹...');
+    const csvText = await fetch(msg.tcpUrl)
+      .then(r => { if (!r.ok) throw new Error('轨迹文件 HTTP ' + r.status); return r.text(); });
+    const pts = parseTcpTrackCsv(csvText);
+    if (pts.length < 9) throw new Error('有效 TCP 轨迹点不足');
+    // 记录回放只渲染机器人 TCP 轨迹点云，清空线激光槽位（不再呈现激光黄线）
+    laserRawPoints = [];
+    laserPointCount = 0;
+    rawPoints = pts;
+    pointCount = pts.length / 3;
     currentAxisTickStep = null;
     computeStats();
     buildHelpers();
-    buildPointCloud();
     buildLaserPointCloud();
+    buildPointCloud();
     resetView();
-    updateUI(msg.label || '激光轮廓');
+    updateUI(msg.label || 'TCP 轨迹');
     document.getElementById('dropOverlay').style.display = 'none';
     hideLoading();
-    reply({ type: 'zhuizhi-cloud-loaded', ok: true, label: msg.label });
+    reply({ type: 'zhuizhi-tcp-loaded', ok: true, label: msg.label, count: pointCount });
   } catch(err) {
     hideLoading();
-    console.warn('[记录回放] 激光轮廓加载失败', err);
-    reply({ type: 'zhuizhi-cloud-loaded', ok: false, label: msg.label, error: String(err && err.message || err) });
+    console.warn('[记录回放] TCP 轨迹加载失败', err);
+    reply({ type: 'zhuizhi-tcp-loaded', ok: false, label: msg.label, error: String(err && err.message || err) });
   }
 });
 
